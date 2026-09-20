@@ -12,7 +12,7 @@ Everything is one file: [`flight_show_crazyswarm.py`](flight_show_crazyswarm.py)
 | Phase | What happens |
 | --- | --- |
 | Takeoff | Straight up to `TAKEOFF_HEIGHT` (0.5 m), holding the cross |
-| Rise | Up to `SHOW_HEIGHT` (1.0 m), still a cross |
+| Rise | Up to `SHOW_HEIGHT` (0.75 m), still a cross |
 | Open | 6 sub-steps into the bipyramid, then a 1.5 s hold |
 | Spin | 2 full turns over 30 s, in 90 straight segments |
 | Close | 6 sub-steps back to the cross, then a 1.5 s hold |
@@ -92,9 +92,10 @@ All of it is at the top of the file. The values that matter most:
 
 | Name | Default | What it is |
 | --- | --- | --- |
-| `SAFE_BOUNDS` | see file | Surveyed cage minus a 0.15 m margin |
+| `SAFE_BOUNDS` | see file | The cage: surveyed rectangle minus a 0.15 m margin, roof at 1.50 m |
+| `MAX_FLIGHT_HEIGHT` | 1.20 m | Ceiling the *show* is planned against, below the cage roof |
 | `EDGE` | 0.5 m | Every edge of the bipyramid |
-| `SHOW_HEIGHT` | 1.0 m | Cruising height; the ring flies at this |
+| `SHOW_HEIGHT` | 0.75 m | Cruising height; the ring flies at this, the top apex 0.41 m above it |
 | `TAKEOFF_HEIGHT` | 0.5 m | Hover height straight after takeoff |
 | `ROTATE_TIME` | 30 s | Length of the spin |
 | `ROTATE_REVOLUTIONS` | 2.0 | Turns during that time (~0.21 m/s at the ring) |
@@ -128,7 +129,14 @@ them too.
 
 Three things to verify against your own lab before the first flight:
 
-1. **`z_max` is a placeholder.** Measure the real ceiling clearance.
+1. **Two ceilings, doing different jobs.** `MAX_FLIGHT_HEIGHT` (1.20 m) is
+   what the show is planned against — no waypoint may be above it, and the
+   show is refused before takeoff if one is. `z_max` (1.50 m) is the cage roof
+   — a drone that actually reaches it is emergency-landed in flight. With
+   `SHOW_HEIGHT` 0.75 m the top apex sits at 1.16 m, about 4 cm under the
+   planning limit, so raising `SHOW_HEIGHT` or `EDGE` will get the show
+   refused. Measure the real ceiling clearance and set both from it; if
+   `MAX_FLIGHT_HEIGHT` moves, `SHOW_HEIGHT` has to move with it.
 2. **Confirm the world origin and axes** line up with `SAFE_BOUNDS`. A rotated
    or shifted origin makes those numbers meaningless.
 3. **The two apex drones are stacked** — the only pair on the same vertical

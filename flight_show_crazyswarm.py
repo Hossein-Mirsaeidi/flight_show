@@ -53,7 +53,7 @@ THE SHOW
 
   The bipyramid has every edge equal to EDGE. With five drones that is the
   triangular bipyramid: a three-drone ring of radius EDGE/sqrt(3) at
-  SHOW_HEIGHT, one drone EDGE/sqrt(6) above the centre and one the same
+  SHOW_HEIGHT, one drone EDGE*sqrt(2/3) above the centre and one the same
   distance below, so all nine edges are EDGE. (Six drones make it the regular
   octahedron, seven a pentagonal bipyramid; fewer than five cannot form one
   and the script says so.) It then rotates rigidly about the vertical axis
@@ -63,21 +63,33 @@ THE SHOW
   Two consequences worth knowing before flying it:
 
   - The apexes are STACKED. They are the only pair on the same vertical line,
-    EDGE*sqrt(2) apart (0.82 m for EDGE = 0.5) -- that distance is the shape's
+    EDGE*sqrt(8/3) apart (0.82 m for EDGE = 0.5) -- that distance is the shape's
     interior diagonal, not an edge. The lower drone therefore sits in the
     upper one's downwash for the whole spin. 0.82 m is a usual working figure
     for Crazyflies, but it is the one thing here that geometry cannot make
     safer: raising EDGE raises both drones together. Watch that pair on the
-    first flight, and raise EDGE (which raises the gap by sqrt(2) per metre)
-    if the lower one is unhappy.
-  - The shape is only 0.29 m wide but 0.82 m tall, so it is z, not the walls,
-    that limits it here: the apexes sit at SHOW_HEIGHT +/- 0.41 m.
+    first flight, and raise EDGE (which opens the gap by sqrt(8/3) ~ 1.63 m
+    per metre of EDGE, but also lifts the top apex toward the ceiling by half
+    that) if the lower one is unhappy.
+  - The shape is only 0.58 m across but 0.82 m tall, so it is z, not the
+    walls, that limits it here: the apexes sit at SHOW_HEIGHT +/- 0.41 m.
+    With SHOW_HEIGHT = 0.75 that is 1.16 m for the top drone and 0.34 m for
+    the bottom one, inside MAX_FLIGHT_HEIGHT (1.20 m) with about 4 cm to
+    spare. That 4 cm is the whole margin: raise SHOW_HEIGHT or EDGE and the
+    show is refused before takeoff. The cage roof (SAFE_BOUNDS z_max, 1.50 m)
+    sits higher again, and is what the in-flight watchdog lands everyone
+    for.
 
 SAFETY (see CRAZYFLIE_LAB_SAFETY_FA.md) -- every show, not just the first:
   - SAFE_BOUNDS below is the surveyed cage from cage_size.m minus a 0.15 m
     margin. CONFIRM the Lighthouse/mocap world origin and axes line up with
     those numbers; a rotated or shifted origin makes them meaningless.
-  - z_max is a guess. Measure the real ceiling clearance.
+  - Two ceilings, and they do different jobs. MAX_FLIGHT_HEIGHT (1.20 m) is
+    what the show is planned against: no waypoint may be above it. z_max
+    (1.50 m) is the cage roof: a drone that actually reaches it is landed.
+    Measure the real ceiling clearance and set both from it -- and if
+    MAX_FLIGHT_HEIGHT changes, SHOW_HEIGHT has to follow, since the top apex
+    sits SHOW_HEIGHT + EDGE*sqrt(2/3) up.
   - The show is refused before takeoff if any waypoint leaves SAFE_BOUNDS or
     if any two drones would pass closer than MIN_SEPARATION. If it is refused
     for bounds, the printout gives the largest scale factor that would fit.
@@ -99,13 +111,25 @@ from crazyflie_py import Crazyswarm
 # ---------------------------------------------------------------------------
 
 # Surveyed cage (cage_size.m inner rectangle: x in [-1.63, 2.12],
-# y in [-0.69, 1.12]) minus a 0.15 m margin. z_max is a PLACEHOLDER.
+# y in [-0.69, 1.12]) minus a 0.15 m margin. This is the cage itself: a drone
+# that leaves it in flight is emergency-landed by the watchdog.
 SAFE_BOUNDS = {'x_min': -1, 'x_max': 1,
                'y_min': -1, 'y_max': 1,
-               'z_min': 0.00, 'z_max': 1.80}
+               'z_min': 0.00, 'z_max': 1.50}
+
+# The drones are held below this, well under the cage ceiling above: no
+# planned waypoint may be higher, and the show is refused before takeoff if
+# one is. Raise it to SAFE_BOUNDS['z_max'] to fly the full height of the cage.
+MAX_FLIGHT_HEIGHT = 1.20
 
 TAKEOFF_HEIGHT = 0.5    # m, absolute hover height right after takeoff
-SHOW_HEIGHT = 1.0       # m, absolute cruising height for the show
+SHOW_HEIGHT = 0.75      # m, absolute cruising height for the show -- the
+                        # ring flies here and the apexes sit SHOW_HEIGHT +/-
+                        # EDGE*sqrt(2/3) (+/- 0.41 m for EDGE = 0.5), so the
+                        # top drone reaches 1.16 m and stays under
+                        # MAX_FLIGHT_HEIGHT. Raising either this or EDGE
+                        # raises the top apex; check_bounds refuses the show
+                        # if it pokes through, so the limit cannot be missed.
 LAND_HEIGHT = 0.04      # m, land() target -- a few cm above the floor
 TAKEOFF_TIME = 2.0      # s
 RISE_TIME = 1.5         # s, takeoff height -> show height
@@ -185,10 +209,10 @@ def bipyramid_vertices(n, centre):
 
     h is only real while R < EDGE, i.e. for a 3, 4 or 5 sided ring, so this
     shape exists for 5, 6 or 7 drones. Five gives the triangular bipyramid
-    (R = EDGE / sqrt(3), h = EDGE / sqrt(6) ~ 0.41 m for EDGE = 0.5); six
+    (R = EDGE / sqrt(3), h = EDGE * sqrt(2/3) ~ 0.41 m for EDGE = 0.5); six
     gives the regular octahedron.
 
-    The two apexes sit on the same vertical line, EDGE * sqrt(2) ~ 0.82 m
+    The two apexes sit on the same vertical line, EDGE * sqrt(8/3) ~ 0.82 m
     apart for the triangular case. That is the shape's interior diagonal, not
     an edge -- and it is the one pair of drones that is stacked, so it is
     where downwash matters. See the docstring.
@@ -240,7 +264,7 @@ def morph_path(a, b, centre, segments, z_first):
     Vertically, the two apex drones end up on the SAME vertical line, so the
     order of the vertical and horizontal halves of the move decides whether
     they ever meet. Opening the cross, the heights are taken first
-    (z_first=True): the apex pair is already EDGE * sqrt(2) apart in z before
+    (z_first=True): the apex pair is already EDGE * sqrt(8/3) apart in z before
     either of them is over the centre. Closing back, the order is reversed
     (z_first=False): they separate horizontally first and only then return to
     show height. Doing it the other way round in either case aims the two of
@@ -459,18 +483,27 @@ def _max_scale(targets_xy, centre):
 
 
 def check_bounds(steps, centre):
-    """Verify every planned waypoint sits inside SAFE_BOUNDS."""
+    """Verify every planned waypoint sits inside SAFE_BOUNDS.
+
+    The ceiling it checks against is MAX_FLIGHT_HEIGHT, not the cage roof,
+    whenever that is the lower of the two -- so the show can be held well
+    below the cage without pretending the cage is smaller than it is (the
+    in-flight watchdog still uses the real cage).
+    """
+    roof = SAFE_BOUNDS['z_max']
+    ceiling = min(roof, MAX_FLIGHT_HEIGHT)
+    held = '' if ceiling == roof else f' (cage roof {roof:.2f}, held to MAX_FLIGHT_HEIGHT)'
     targets = np.vstack([s.targets for s in steps])
     lo, hi = targets.min(axis=0), targets.max(axis=0)
     print(f'Bounds check: show spans x [{lo[0]:+.2f}, {hi[0]:+.2f}] '
           f'y [{lo[1]:+.2f}, {hi[1]:+.2f}] z [{lo[2]:.2f}, {hi[2]:.2f}]')
-    print(f'              cage   x [{SAFE_BOUNDS["x_min"]:+.2f}, {SAFE_BOUNDS["x_max"]:+.2f}] '
+    print(f'              limit  x [{SAFE_BOUNDS["x_min"]:+.2f}, {SAFE_BOUNDS["x_max"]:+.2f}] '
           f'y [{SAFE_BOUNDS["y_min"]:+.2f}, {SAFE_BOUNDS["y_max"]:+.2f}] '
-          f'z [{SAFE_BOUNDS["z_min"]:.2f}, {SAFE_BOUNDS["z_max"]:.2f}]')
+          f'z [{SAFE_BOUNDS["z_min"]:.2f}, {ceiling:.2f}]{held}')
 
     ok = (lo[0] >= SAFE_BOUNDS['x_min'] and hi[0] <= SAFE_BOUNDS['x_max'] and
           lo[1] >= SAFE_BOUNDS['y_min'] and hi[1] <= SAFE_BOUNDS['y_max'] and
-          lo[2] >= SAFE_BOUNDS['z_min'] and hi[2] <= SAFE_BOUNDS['z_max'])
+          lo[2] >= SAFE_BOUNDS['z_min'] and hi[2] <= ceiling)
     if not ok:
         scale = _max_scale(targets[:, :2], centre)
         print(f'              DOES NOT FIT. Horizontally the shape would have to '
