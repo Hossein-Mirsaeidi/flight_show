@@ -95,9 +95,9 @@ from crazyflie_py import Crazyswarm
 
 # Surveyed cage (cage_size.m inner rectangle: x in [-1.63, 2.12],
 # y in [-0.69, 1.12]) minus a 0.15 m margin. z_max is a PLACEHOLDER.
-SAFE_BOUNDS = {'x_min': -1.48, 'x_max': 1.97,
+SAFE_BOUNDS = {'x_min': -1, 'x_max': 1,
                'y_min': -1, 'y_max': 1,
-               'z_min': 0.30, 'z_max': 1.80}
+               'z_min': 0.00, 'z_max': 1.80}
 
 TAKEOFF_HEIGHT = 0.5    # m, absolute hover height right after takeoff
 SHOW_HEIGHT = 1.0       # m, absolute cruising height for the show
