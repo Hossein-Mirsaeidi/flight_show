@@ -1,0 +1,8 @@
+# Runtime flight logs written by flight_show_crazyswarm.py
+flight_show_log_*.csv
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
