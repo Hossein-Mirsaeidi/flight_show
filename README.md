@@ -100,7 +100,7 @@ All of it is at the top of the file. The values that matter most:
 | `ROTATE_REVOLUTIONS` | 2.0 | Turns during that time (~0.21 m/s at the ring) |
 | `MIN_SEPARATION` | 0.45 m | Planned paths closer than this refuse to fly |
 | `SEPARATION_ABORT` | 0.30 m | Drones actually this close trigger a landing |
-| `START_TOLERANCE` | 0.35 m | Abort if a drone is this far from its yaml position |
+| `START_TOLERANCE` | 0.35 m | Abort if a drone is this far from the nearest yaml position |
 | `POSE_TIMEOUT` | 1.0 s | Land everyone if a pose stops arriving |
 
 ## Safety
@@ -114,9 +114,13 @@ The script refuses to take off if the plan is unsafe. Before anything arms, it:
   fit, prints the largest scale factor that would
 - samples every leg of the plan for the tightest pass between any two drones,
   against `MIN_SEPARATION`
-- compares each measured position against `initial_position` in
-  `crazyflies.yaml`, against `START_TOLERANCE` — a mismatch means a moved drone,
-  a stale yaml, or bad tracking
+- matches each drone to the `initial_position` in `crazyflies.yaml` it is
+  nearest to and checks that offset against `START_TOLERANCE` — a mismatch means
+  a moved drone, a stale yaml, or bad tracking. The drones do **not** have to be
+  laid out in yaml order: put any drone on any pad and the script works out
+  which pad it is on, printing the pairing. (If your mocap identifies drones by
+  their initial position, the *server* still cares about the order even though
+  this script does not.)
 
 In flight, a 20 Hz watchdog lands everyone if a drone leaves the cage, if two
 drones come within `SEPARATION_ABORT`, or if a pose goes stale. Ctrl-C lands

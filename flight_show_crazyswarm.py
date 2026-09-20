@@ -46,6 +46,11 @@ THE SHOW
   positions, read at startup, are the cross. Nothing is hard-coded, so the
   layout in crazyflies.yaml is the layout that flies.
 
+  Nor does it matter which drone is on which pad. Each drone is matched to the
+  initial_position it is nearest to (match_start_slots), so the yaml describes
+  the SET of start points, not which robot sits on each one -- put them out in
+  any order and the script reports the pairing it found.
+
   The bipyramid has every edge equal to EDGE. With five drones that is the
   triangular bipyramid: a three-drone ring of radius EDGE/sqrt(3) at
   SHOW_HEIGHT, one drone EDGE/sqrt(6) above the centre and one the same
@@ -114,8 +119,10 @@ EMERGENCY_LAND_TIME = 1.5   # s, faster descent when the watchdog trips
 CROSS_ARM = 0.5         # m, suggested arm length of the start cross
 HUB_RADIUS = 0.2        # m, a drone starting this close to the formation
                         # centre is the hub and never moves horizontally
-START_TOLERANCE = 0.35  # m, abort if a drone is further than this from its
-                        # initial_position in crazyflies.yaml
+START_TOLERANCE = 0.35  # m, abort if a drone is further than this from the
+                        # initial_position it is matched to in crazyflies.yaml.
+                        # Which drone stands on which pad does not matter --
+                        # see match_start_slots.
 
 # --- The bipyramid and its spin -------------------------------------------
 EDGE = 0.5              # m, EVERY edge of the bipyramid. With 5 drones this
@@ -358,6 +365,49 @@ def build_show(start_xy):
 # ---------------------------------------------------------------------------
 # Pre-flight checks -- run on the plan itself, before anything takes off.
 # ---------------------------------------------------------------------------
+
+def match_start_slots(measured_xy, declared_xy):
+    """Work out which initial_position each drone is actually standing on.
+
+    The drones do not have to be laid out in yaml order: any drone may be put
+    on any pad, and this pairs each one with the pad it is nearest. Returns
+    slots, where slots[i] is the index of the declared position matched to
+    drone i.
+
+    It is a full assignment rather than a per-drone nearest lookup, because
+    those are not the same thing. Two drones can both be closest to the same
+    pad -- one drone left out of the cage, or two set down beside each other
+    -- and picking each drone's nearest independently would hand that pad to
+    both of them and leave the empty pad, and so the mistake, unnoticed. Every
+    pairing is tried and the one with the smallest worst offset wins, ties
+    broken on the total, which gives each drone its nearest pad whenever the
+    pads can be shared out that way at all.
+
+    Note for mocap rigs that identify drones by initial position: swapping two
+    drones is invisible to this script (it flies the measured positions) but
+    not to crazyflie_server, which pairs marker clouds to drones by these same
+    yaml numbers. On Lighthouse, where each drone estimates its own pose, the
+    order truly does not matter.
+    """
+    cost = np.linalg.norm(np.asarray(measured_xy, dtype=float)[:, None, :]
+                          - np.asarray(declared_xy, dtype=float)[None, :, :], axis=-1)
+    n = len(cost)
+    if n <= 8:      # 8! = 40320 pairings, a few ms
+        return list(min(permutations(range(n)),
+                        key=lambda p: (max(cost[i, p[i]] for i in range(n)),
+                                       sum(cost[i, p[i]] for i in range(n)))))
+
+    # Too many drones to enumerate (the show itself refuses more than seven,
+    # but the check runs first): take the closest drone/pad pair, then the
+    # closest of what is left, and so on.
+    slots = [-1] * n
+    taken = set()
+    for i, j in sorted(np.ndindex(cost.shape), key=lambda ij: cost[ij]):
+        if slots[i] == -1 and j not in taken:
+            slots[i] = j
+            taken.add(j)
+    return slots
+
 
 def suggest_layout(n):
     """Print a cross the cage is happy with, as crazyflies.yaml lines."""
@@ -663,22 +713,35 @@ def main():
           f'hub: {[n_ for n_, h in zip(names, hubs) if h] or "none"}')
     suggest_layout(n)
 
-    # Sanity-check measured positions against crazyflies.yaml before trusting
-    # either: a mismatch means a moved drone, a stale yaml, or bad tracking.
+    # Sanity-check the measured positions against crazyflies.yaml before
+    # trusting either: an offset that stays large means a moved drone, a stale
+    # yaml, or bad tracking. What it does NOT check is which drone is where --
+    # each drone is matched to the initial_position nearest to it, so the pads
+    # can be filled in any order.
+    measured = np.array([pos for pos, _ in source.read()], dtype=float)
+    declared = np.array([cf.initialPosition for cf in cfs], dtype=float)
+    slots = match_start_slots(measured[:, :2], declared[:, :2])
+
     bad = []
-    for cf, name, (pos, _) in zip(cfs, names, source.read()):
-        measured = np.array(pos, dtype=float)
-        declared = np.array(cf.initialPosition, dtype=float)
-        error = np.linalg.norm(measured[:2] - declared[:2])
-        print(f'  {name}: measured ({measured[0]:+.2f}, {measured[1]:+.2f}, '
-              f'{measured[2]:.2f})  yaml ({declared[0]:+.2f}, {declared[1]:+.2f}) '
-              f' offset {error:.2f} m')
+    swapped = []
+    for i, (name, j) in enumerate(zip(names, slots)):
+        error = np.linalg.norm(measured[i, :2] - declared[j, :2])
+        whose = '' if j == i else f" = {names[j]}'s"
+        print(f'  {name}: measured ({measured[i, 0]:+.2f}, {measured[i, 1]:+.2f}, '
+              f'{measured[i, 2]:.2f})  yaml ({declared[j, 0]:+.2f}, '
+              f'{declared[j, 1]:+.2f}){whose}  offset {error:.2f} m')
         if error > START_TOLERANCE:
             bad.append(f'{name} ({error:.2f} m)')
+        if j != i:
+            swapped.append(f"{name} on {names[j]}'s pad")
+    if swapped:
+        print(f'  Not in yaml order ({", ".join(swapped)}) -- fine, the show '
+              'flies the measured positions.')
     if bad:
         raise SystemExit(f'ABORT: {", ".join(bad)} further than START_TOLERANCE='
-                         f'{START_TOLERANCE} m from initial_position in '
-                         'crazyflies.yaml. Move the drones or fix the yaml.')
+                         f'{START_TOLERANCE} m from the nearest free '
+                         'initial_position in crazyflies.yaml. Move the drones, '
+                         'or fix the yaml.')
 
     # Build the whole show, then check it.
     steps = build_show(start_xy)
