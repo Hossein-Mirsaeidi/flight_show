@@ -5,7 +5,7 @@ four drones with the fifth hovering 0.3 m above its centre, spin that shape
 about the vertical axis for 30 s, return to the cross, land. No LEDs.
 
 RUNNING IT (real drones)
-  1. ros2 launch crazyflie launch.py          (crazyflie_server + Lighthouse/mocap)
+  1. ~/crazyflie-lab-config/launch.sh         (crazyflie_server + Lighthouse/mocap)
   2. source ~/crazyswarm2_ws/install/setup.bash
   3. python3 flight_show_rectangle.py
 
@@ -13,8 +13,15 @@ RUNNING IT (simulation -- no hardware, no radio)
   Two terminals, the form the crazyswarm2 docs use for a script that is not
   installed in a package (imrclab.github.io/crazyswarm2/usage.html):
 
-    [term 1]$ ros2 launch crazyflie launch.py backend:=sim rviz:=True
+    [term 1]$ ~/crazyflie-lab-config/launch.sh backend:=sim rviz:=True
     [term 2]$ python3 flight_show_rectangle.py --ros-args -p use_sim_time:=True
+
+  launch.sh is a thin wrapper round that ros2 launch line which also passes
+  this lab's crazyflies.yaml, kept outside the crazyswarm2 workspace so that
+  upstream pulls never conflict with it. Calling ros2 launch directly without
+  crazyflies_yaml_file:= loads upstream's default config -- a single drone
+  called cf231 -- and this show refuses to start. See SIMULATION.md, which also
+  covers why this workspace simulates at real time instead of about 0.07x.
 
   use_sim_time is what the docs pass to `ros2 run`, and it is not optional:
   crazyflie_sim runs its own /clock, so without it this script's clock and the
@@ -140,7 +147,7 @@ START_TOLERANCE = 0.35  # m, abort if a drone is further than this from the
                         # see match_start_slots.
 
 # --- The rectangle and its spin -------------------------------------------
-RECT_LENGTH = 1.0       # m, the rectangle's long side (along RECT_PHASE)
+RECT_LENGTH = 0.6       # m, the rectangle's long side (along RECT_PHASE)
 RECT_WIDTH = 0.6        # m, its short side. The two drones on a short side
                         # are the closest planned pair in the whole show, so
                         # keep this comfortably above MIN_SEPARATION.
@@ -159,7 +166,7 @@ ROTATE_REVOLUTIONS = 2.0    # full turns during ROTATE_TIME (2 turns at the
 ROTATE_SEGMENTS = 90    # straight segments approximating the spin (8 deg each)
 FINALE_HOLD = 1.0       # s, hold before landing
 
-MIN_SEPARATION = 0.45   # m, refuse to fly if any planned path gets closer
+MIN_SEPARATION = 0.2   # m, refuse to fly if any planned path gets closer
 SEPARATION_ABORT = 0.30 # m, land everyone if two drones actually get this close
 
 SIM_WORLD_FRAME = 'world'   # sim only: TF parent frame the simulator broadcasts

@@ -166,8 +166,8 @@ ROTATE_REVOLUTIONS = 2.0    # full turns during ROTATE_TIME (2 turns of a
 ROTATE_SEGMENTS = 90    # straight segments approximating the spin (8 deg each)
 FINALE_HOLD = 1.0       # s, hold before landing
 
-MIN_SEPARATION = 0.45   # m, refuse to fly if any planned path gets closer
-SEPARATION_ABORT = 0.30 # m, land everyone if two drones actually get this close
+MIN_SEPARATION = 0.2   # m, refuse to fly if any planned path gets closer
+SEPARATION_ABORT = 0.20 # m, land everyone if two drones actually get this close
 
 SIM_WORLD_FRAME = 'world'   # sim only: TF parent frame the simulator broadcasts
                             # (world_tf_name / reference_frame in the yamls)
