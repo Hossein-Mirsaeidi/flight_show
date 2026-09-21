@@ -93,8 +93,11 @@ SAFETY (see CRAZYFLIE_LAB_SAFETY_FA.md) -- every show, not just the first:
   - The show is refused before takeoff if any waypoint leaves SAFE_BOUNDS or
     if any two drones would pass closer than MIN_SEPARATION. If it is refused
     for bounds, the printout gives the largest scale factor that would fit.
-  - Flight positions are logged to
-    results/results_<timestamp>/flight_show_log_<timestamp>_<cfname>.csv.
+  - Flight positions can be logged to
+    results/results_<timestamp>/flight_show_log_<timestamp>_<cfname>.csv, but
+    logging is OFF by default: pass --log to record a run. The safety watchdog
+    is unaffected -- it reads the same positions whether or not they are
+    written down.
   - Keep a hand on the joystick/kill switch anyway.
 """
 import csv
@@ -174,6 +177,13 @@ SEPARATION_ABORT = 0.20 # m, land everyone if two drones actually get this close
 SIM_WORLD_FRAME = 'world'   # sim only: TF parent frame the simulator broadcasts
                             # (world_tf_name / reference_frame in the yamls)
 
+ENABLE_LOGGING = False  # write the per-drone CSV flight logs? Off by default, so
+                        # a routine run leaves nothing behind. Pass --log on the
+                        # command line to turn it on for one run (--no-log forces
+                        # it off again if this is ever flipped to True). The
+                        # watchdog runs either way: logging only decides whether
+                        # the positions it already reads are also written down.
+
 LOG_RATE_HZ = 20.0      # watchdog poll / CSV log rate (the pose topic is 20 Hz)
 POSE_TIMEOUT = 1.0      # s, land everyone if a drone's pose stops arriving.
                         # Set to None to disable (not recommended).
@@ -188,11 +198,12 @@ Step = namedtuple('Step', 'label targets duration hold')
 
 _timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
 
-# Flight logs go to results/results_<timestamp>/ beside this script rather than
-# loose in the script's own folder. The path is anchored to __file__, not the
-# working directory, so the logs land in the same place however the script is
-# launched. The directory itself is created when the monitor starts, not here,
-# so a run that aborts in the pre-flight checks leaves no empty folder behind.
+# When logging is on, the CSVs go to results/results_<timestamp>/ beside this
+# script rather than loose in the script's own folder. The path is anchored to
+# __file__, not the working directory, so the logs land in the same place
+# however the script is launched. The directory is created only if logging is
+# on AND the monitor actually starts, so neither a run with logging off nor one
+# that aborts in the pre-flight checks leaves an empty folder behind.
 RESULTS_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'results')
 _results_dir = os.path.join(RESULTS_ROOT, f'results_{_timestamp}')
 
@@ -601,6 +612,15 @@ class FlightMonitor:
         self._writers = []
 
     def start(self):
+        """Open the CSVs, if logging is on. The watchdog does not depend on it.
+
+        With logging off no file and no directory is created, and poll() finds
+        an empty writer list and simply skips the write -- it still reads every
+        pose and still trips on everything it would otherwise trip on.
+        """
+        if not ENABLE_LOGGING:
+            print('Flight logging is OFF (pass --log to record CSVs).')
+            return
         os.makedirs(_results_dir, exist_ok=True)
         for name in self.names:
             path = os.path.join(_results_dir, f'flight_show_log_{_timestamp}_{name}.csv')
@@ -714,6 +734,14 @@ def main():
     # to differ in simulation. use_sim_time is the signal for it: every
     # documented way of launching a script against the simulator sets it, and
     # nothing sets it on hardware.
+    # --log / --no-log override ENABLE_LOGGING for this run only. ROS eats
+    # nothing here: unknown args before --ros-args are left in sys.argv.
+    global ENABLE_LOGGING
+    if '--log' in sys.argv:
+        ENABLE_LOGGING = True
+    if '--no-log' in sys.argv:
+        ENABLE_LOGGING = False
+
     sim = '--sim' in sys.argv or bool(allcfs.get_parameter('use_sim_time').value)
     if sim:
         print('Simulation detected (use_sim_time is set).')
