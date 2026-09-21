@@ -93,11 +93,13 @@ SAFETY (see CRAZYFLIE_LAB_SAFETY_FA.md) -- every show, not just the first:
   - The show is refused before takeoff if any waypoint leaves SAFE_BOUNDS or
     if any two drones would pass closer than MIN_SEPARATION. If it is refused
     for bounds, the printout gives the largest scale factor that would fit.
-  - Flight positions are logged to flight_show_log_<timestamp>_<cfname>.csv.
+  - Flight positions are logged to
+    results/results_<timestamp>/flight_show_log_<timestamp>_<cfname>.csv.
   - Keep a hand on the joystick/kill switch anyway.
 """
 import csv
 import math
+import os
 import sys
 from collections import namedtuple
 from datetime import datetime
@@ -185,6 +187,14 @@ POSE_TIMEOUT = 1.0      # s, land everyone if a drone's pose stops arriving.
 Step = namedtuple('Step', 'label targets duration hold')
 
 _timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+
+# Flight logs go to results/results_<timestamp>/ beside this script rather than
+# loose in the script's own folder. The path is anchored to __file__, not the
+# working directory, so the logs land in the same place however the script is
+# launched. The directory itself is created when the monitor starts, not here,
+# so a run that aborts in the pre-flight checks leaves no empty folder behind.
+RESULTS_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'results')
+_results_dir = os.path.join(RESULTS_ROOT, f'results_{_timestamp}')
 
 
 def formation_centre(start_xy):
@@ -591,14 +601,15 @@ class FlightMonitor:
         self._writers = []
 
     def start(self):
+        os.makedirs(_results_dir, exist_ok=True)
         for name in self.names:
-            path = f'flight_show_log_{_timestamp}_{name}.csv'
+            path = os.path.join(_results_dir, f'flight_show_log_{_timestamp}_{name}.csv')
             f = open(path, 'w', newline='')
             w = csv.writer(f)
             w.writerow(['time', 'x', 'y', 'z', 'step'])
             self._files.append(f)
             self._writers.append(w)
-        print(f'Logging to flight_show_log_{_timestamp}_<name>.csv')
+        print(f'Logging to {_results_dir}/flight_show_log_{_timestamp}_<name>.csv')
 
     def _trip(self, reason):
         if not self.tripped:
