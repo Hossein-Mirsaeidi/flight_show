@@ -12,17 +12,17 @@ built and checked before anything arms, a 20 Hz watchdog lands everyone if
 anything goes wrong in flight, and Ctrl-C lands them too.
 
 RUNNING IT (real drones)
-  1. ~/crazyflie-lab-config/launch.sh sut     (crazyflie_server + Lighthouse/mocap)
+  1. ../config/launch.sh sut                  (crazyflie_server + Lighthouse/mocap)
   2. source ~/crazyswarm2_ws/install/setup.bash
   3. python3 sut_waypoints_crazyswarm.py
 
 RUNNING IT (simulation -- no hardware, no radio)
-    [term 1]$ ~/crazyflie-lab-config/launch.sh sut backend:=sim rviz:=True
+    [term 1]$ ../config/launch.sh sut backend:=sim rviz:=True
     [term 2]$ python3 sut_waypoints_crazyswarm.py --ros-args -p use_sim_time:=True
 
-  `sut` makes launch.sh load crazyflies_sut.yaml -- the eight drones on their
-  pads, with the odom topic on. Without it you get the five-drone flight_show
-  config and the show refuses to start.
+  `sut` makes launch.sh load ../config/crazyflies_sut.yaml -- the eight
+  drones on their pads, with the odom topic on. Without it you get the
+  five-drone config and the show refuses to start.
 
   use_sim_time is not optional: crazyflie_sim runs its own /clock, and it is
   how the script knows it is in simulation (--sim forces it). In simulation
@@ -165,7 +165,7 @@ LOGS
 VELOCITY
   The /cfX/pose topic carries position and attitude but not velocity. For the
   onboard estimator's velocity the odom topic has to be on, as it is in
-  ~/crazyflie-lab-config/crazyflies_sut.yaml:
+  ../config/crazyflies_sut.yaml:
       all:
         firmware_logging:
           enabled: true

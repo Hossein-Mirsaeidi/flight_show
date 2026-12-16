@@ -29,21 +29,65 @@ checklist prompt.
 - ROS 2 with a Crazyswarm2 workspace (`crazyflie_py`, `crazyflie_server`)
 - `numpy` (plus `matplotlib`, and `pandas` for `plot_positions.py`, for the SUT
   preview and analysis scripts)
-- The lab's `~/crazyflie-lab-config` (the `launch.sh` wrapper and the
-  `crazyflies*.yaml` files), which lives outside this repository
 - For hardware: Lighthouse or motion capture, and a Crazyradio
 - For simulation: nothing beyond Crazyswarm2 — no radio, no drones
+
+## Drone config (`config/`)
+
+Crazyswarm2 reads the swarm (each drone's name, radio address and start
+position) from a `crazyflies.yaml`. This repository carries its own, so that
+the shows do not depend on whatever copy is inside your Crazyswarm2 workspace:
+
+| File | Drones | For |
+| --- | --- | --- |
+| [`config/crazyflies.yaml`](config/crazyflies.yaml) | 5 | The cross, rectangle, two-orbit and spin shows |
+| [`config/crazyflies_sut.yaml`](config/crazyflies_sut.yaml) | 8 | The SUT waypoints show; also turns on the `odom` topic its log uses |
+| [`config/launch.sh`](config/launch.sh) | | Starts the Crazyswarm2 server with one of those files |
+
+They are separate because the shows count drones: the SUT show refuses anything
+but eight, and the five-drone shows check their own counts.
+
+**Before flying hardware, edit the YAML for your drones:** set each `uri` to
+your drones' radio addresses, and set `motion_capture` under `robot_types` if
+you track with mocap rather than Lighthouse. The `initial_position` values are
+the start pads. On hardware their order does not matter, and in simulation
+each drone starts at its own one.
+
+`config/launch.sh` sources ROS 2 and your Crazyswarm2 workspace, then runs
+`ros2 launch crazyflie launch.py` with the right YAML. An optional first word
+picks the config: nothing for the five-drone one, `sut` for the eight-drone one.
+Every other argument is passed straight through. It assumes ROS 2 Humble and a
+workspace at `~/crazyswarm2_ws`. If yours differ, set these environment
+variables:
+
+```bash
+ROS_DISTRO=jazzy config/launch.sh backend:=sim                  # another ROS 2 install
+CRAZYSWARM2_WS=~/ros2_ws config/launch.sh backend:=sim           # another workspace
+CRAZYFLIES_YAML=~/my_swarm.yaml config/launch.sh backend:=sim    # your own drone config
+```
+
+Without the wrapper, the same thing is:
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/crazyswarm2_ws/install/setup.bash
+ros2 launch crazyflie launch.py crazyflies_yaml_file:=$PWD/config/crazyflies.yaml backend:=sim
+```
+
+Whichever you use, `crazyflies_yaml_file` is what matters. Without it, Crazyswarm2
+loads its own default config (one drone called `cf231`) and every show refuses
+to start.
 
 ## Running a show
 
 ### Simulation
 
-Two terminals. Rehearse here first: it runs the same plan, checks, watchdog and
-logging as the real thing.
+Two terminals, both in the repository root. Rehearse here first: it runs the
+same plan, checks, watchdog and logging as the real thing.
 
 ```bash
 # terminal 1
-~/crazyflie-lab-config/launch.sh backend:=sim rviz:=True
+config/launch.sh backend:=sim rviz:=True
 
 # terminal 2
 source ~/crazyswarm2_ws/install/setup.bash
@@ -51,14 +95,11 @@ python3 flight_show_crazyswarm.py --ros-args -p use_sim_time:=True
 ```
 
 Swap in any of the other scripts in terminal 2. For the SUT show, start the
-server with `launch.sh sut ...` instead (see below).
+server with `config/launch.sh sut ...` instead (see below).
 
-The launch wrapper passes this lab's `crazyflies.yaml`, which lives outside the
-Crazyswarm2 workspace so that upstream pulls never conflict with it. A bare
-`ros2 launch crazyflie launch.py backend:=sim` loads upstream's default config
-instead — one drone called `cf231` — and the shows refuse to start. See
-[`SIMULATION.md`](SIMULATION.md), which also covers why this workspace
-simulates at real time rather than the stock ~0.07x.
+Stock `crazyflie_sim` runs these shows at roughly 0.07x real time. See
+[`SIMULATION.md`](SIMULATION.md) for the patched workspace that runs them at
+1.0x.
 
 `use_sim_time` is **not optional**. `crazyflie_sim` runs its own `/clock`, so
 without it the script's clock and the pose timestamps are decades apart and the
@@ -73,8 +114,8 @@ prompt is skipped. Nothing else differs.
 ### Real drones
 
 ```bash
-~/crazyflie-lab-config/launch.sh       # crazyflie_server + Lighthouse/mocap
-source ~/crazyswarm2_ws/install/setup.bash
+config/launch.sh                       # terminal 1: crazyflie_server + Lighthouse/mocap
+source ~/crazyswarm2_ws/install/setup.bash   # terminal 2
 python3 flight_show_crazyswarm.py
 ```
 
@@ -211,26 +252,26 @@ front of and behind the letter plane.
 ### 2. Fly them
 
 The pads are two columns of four, at x = ±0.25 m and y = ±0.25, ±0.75 m. The
-same points are the `initial_position` lines in `crazyflies_sut.yaml`. Any drone
-can go on any pad: each one is paired with the file whose first waypoint is
-nearest to it.
+same points are the `initial_position` lines in `config/crazyflies_sut.yaml`.
+Any drone can go on any pad: each one is paired with the file whose first
+waypoint is nearest to it.
 
 ```bash
 # simulation
-~/crazyflie-lab-config/launch.sh sut backend:=sim rviz:=True       # terminal 1
-cd SUT_waypoints                                                   # terminal 2
+config/launch.sh sut backend:=sim rviz:=True     # terminal 1, repository root
+cd SUT_waypoints                                 # terminal 2
 python3 sut_waypoints_crazyswarm.py --ros-args -p use_sim_time:=True
 
 # real drones
-~/crazyflie-lab-config/launch.sh sut
-source ~/crazyswarm2_ws/install/setup.bash
+config/launch.sh sut                             # terminal 1, repository root
+source ~/crazyswarm2_ws/install/setup.bash       # terminal 2
 cd SUT_waypoints
-python3 sut_waypoints_crazyswarm.py                  # or --waypoints waypoints_upright
+python3 sut_waypoints_crazyswarm.py              # or --waypoints waypoints_upright
 ```
 
-`sut` makes `launch.sh` load `crazyflies_sut.yaml`: the eight drones on their
-pads, with the odom topic on. Without it you get the five-drone config and the
-show refuses to start.
+`sut` makes `config/launch.sh` load `config/crazyflies_sut.yaml`: the eight
+drones on their pads, with the odom topic on. Without it you get the five-drone
+config and the show refuses to start.
 
 **Onboard mode (`--onboard`).** By default the PC sends every drone a `goTo` at
 the start of every leg, so the show needs the PC and the radio the whole time.

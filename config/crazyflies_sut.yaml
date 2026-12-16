@@ -1,0 +1,104 @@
+# Eight-drone config for the S -> U -> T show in SUT_waypoints/. Launch it
+# from the repository root with
+#     config/launch.sh sut                  # hardware
+#     config/launch.sh sut backend:=sim     # simulation
+# crazyflies.yaml next to this file is the five-drone config the other flight
+# shows need.
+#
+# Set each drone's `uri` to your own radio addresses before flying hardware.
+#
+# The drones can stand on the pads in ANY order: the show pairs each drone
+# with the pad it is actually on at startup and prints the pairing, so which
+# initial_position belongs to which drone below does not matter on hardware
+# (Lighthouse -- each drone measures its own position). Only the simulator
+# uses them, to decide where each simulated drone starts.
+#
+# initial_position is the pad grid from generate_sut_waypoints.py -- two
+# columns of four, 0.5 m apart, at x = -0.25 (nearer the camera at x = -2)
+# and x = +0.25, each running from y = +0.75 to -0.75. If the pads change,
+# change PADS in the generator, re-run it, and copy what it prints here.
+fileversion: 3
+
+robots:
+  cf1:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E702
+    initial_position: [-0.25, 0.75, 0.0]
+    type: cf21  # see robot_types
+
+  cf2:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E703
+    initial_position: [-0.25, 0.25, 0.0]
+    type: cf21
+
+  cf3:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E704
+    initial_position: [-0.25, -0.25, 0.0]
+    type: cf21
+
+  cf4:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E705
+    initial_position: [-0.25, -0.75, 0.0]
+    type: cf21
+
+  cf5:
+    enabled: true
+    uri: radio://1/90/2M/E7E7E7E706
+    initial_position: [0.25, 0.75, 0.0]
+    type: cf21
+
+  cf6:
+    enabled: true
+    uri: radio://1/90/2M/E7E7E7E707
+    initial_position: [0.25, 0.25, 0.0]
+    type: cf21
+
+  cf7:
+    enabled: true
+    uri: radio://1/90/2M/E7E7E7E708
+    initial_position: [0.25, -0.25, 0.0]
+    type: cf21
+
+  cf8:
+    enabled: true
+    uri: radio://1/90/2M/E7E7E7E709
+    initial_position: [0.4, -0.9, 0.0]
+    type: cf21
+
+
+
+# Definition of the various robot types
+robot_types:
+  cf21:
+    motion_capture:
+      enabled: false       # <--- SET TO FALSE for Lighthouse
+      tracking: none
+      marker: default_single_marker
+      dynamics: default
+    big_quad: false
+
+# global settings for all robots
+all:
+  firmware_logging:
+    enabled: true
+    default_topics:
+      pose:
+        frequency: 20      # position + attitude: the watchdog and the log
+      odom:
+        frequency: 10      # adds the onboard velocity estimate to the log
+                           # (vel_source = odom); without it the script
+                           # differences poses instead
+      status:
+        frequency: 1       # battery voltage in the log
+
+  firmware_params:
+    commander:
+      enHighLevel: 1
+    stabilizer:
+      estimator: 2         # 2 = EKF (Required for Lighthouse)
+      controller: 1
+    lighthouse:
+      method: 1            # 0 = Lighthouse 1.0, 1 = Lighthouse 2.0 (Try 1 first)

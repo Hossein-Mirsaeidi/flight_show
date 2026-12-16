@@ -1,0 +1,74 @@
+# Five-drone config for the flight shows in the repository root. Launch it
+# from the repository root with
+#     config/launch.sh                      # hardware
+#     config/launch.sh backend:=sim         # simulation
+#
+# initial_position is the start cross: four arms 0.5 m from a hub at the
+# origin. The shows pair each drone with the nearest of these points, so the
+# order does not matter on hardware; the simulator starts each drone there.
+# Set each drone's `uri` to your own radio addresses before flying hardware.
+#
+# named list of all robots
+fileversion: 3
+
+robots:
+  cf1:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E703
+    initial_position: [0.0, 0.5, 0.0]
+    type: cf21  # see robot_types
+
+  cf2:
+    enabled: true
+    uri: radio://0/90/2M/E7E7E7E706
+    initial_position: [0.0, -0.5, 0.0]
+    type: cf21  # see robot_types
+
+  cf3:
+    enabled: true
+    uri: radio://0/80/2M/E7E7E7E705
+    initial_position: [-0.5, 0.0, 0.0]
+    type: cf21  # see robot_types
+
+  cf4:
+    enabled: true
+    uri: radio://0/90/2M/E7E7E7E707
+    initial_position: [0.5, 0.0, 0.0]
+    type: cf21  # see robot_types
+
+  cf5:
+    enabled: true
+    uri: radio://0/90/2M/E7E7E7E709
+    initial_position: [0.0, 0.0, 0.0]
+    type: cf21  # see robot_types
+
+
+
+# Definition of the various robot types
+robot_types:
+  cf21:
+    motion_capture:
+      enabled: false       # <--- SET TO FALSE for Lighthouse
+      tracking: none
+      marker: default_single_marker
+      dynamics: default
+    big_quad: false
+
+# global settings for all robots
+all:
+  firmware_logging:
+    enabled: true
+    default_topics:
+      pose:
+        frequency: 20      # <--- 20 Hz gives smooth Rviz movement
+      status:
+        frequency: 1
+  
+  firmware_params:
+    commander:
+      enHighLevel: 1
+    stabilizer:
+      estimator: 2         # 2 = EKF (Required for Lighthouse)
+      controller: 1
+    lighthouse:
+      method: 1            # 0 = Lighthouse 1.0, 1 = Lighthouse 2.0 (Try 1 first)

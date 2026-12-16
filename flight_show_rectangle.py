@@ -5,7 +5,7 @@ four drones with the fifth hovering 0.3 m above its centre, spin that shape
 about the vertical axis for 30 s, return to the cross, land. No LEDs.
 
 RUNNING IT (real drones)
-  1. ~/crazyflie-lab-config/launch.sh         (crazyflie_server + Lighthouse/mocap)
+  1. config/launch.sh                         (crazyflie_server + Lighthouse/mocap)
   2. source ~/crazyswarm2_ws/install/setup.bash
   3. python3 flight_show_rectangle.py
 
@@ -13,12 +13,13 @@ RUNNING IT (simulation -- no hardware, no radio)
   Two terminals, the form the crazyswarm2 docs use for a script that is not
   installed in a package (imrclab.github.io/crazyswarm2/usage.html):
 
-    [term 1]$ ~/crazyflie-lab-config/launch.sh backend:=sim rviz:=True
+    [term 1]$ config/launch.sh backend:=sim rviz:=True
     [term 2]$ python3 flight_show_rectangle.py --ros-args -p use_sim_time:=True
 
-  launch.sh is a thin wrapper round that ros2 launch line which also passes
-  this lab's crazyflies.yaml, kept outside the crazyswarm2 workspace so that
-  upstream pulls never conflict with it. Calling ros2 launch directly without
+  config/launch.sh is a thin wrapper round that ros2 launch line which also
+  passes config/crazyflies.yaml from this repository, kept outside the
+  crazyswarm2 workspace so that upstream pulls never conflict with it (see the
+  README for using it on another machine). Calling ros2 launch directly without
   crazyflies_yaml_file:= loads upstream's default config -- a single drone
   called cf231 -- and this show refuses to start. See SIMULATION.md, which also
   covers why this workspace simulates at real time instead of about 0.07x.

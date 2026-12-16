@@ -13,7 +13,7 @@ the workspace, not in the scripts.
 
 ```bash
 # terminal 1
-~/crazyflie-lab-config/launch.sh #backend:=sim
+config/launch.sh #backend:=sim       # from the repository root
 
 # terminal 2
 source ~/crazyswarm2_ws/install/setup.bash
@@ -25,9 +25,10 @@ python flight_show_crazyswarm.py # risky
 #  --ros-args -p use_sim_time:=True
 ```
 
-`launch.sh` sources ROS and the workspace itself, then forwards every argument
-to `ros2 launch crazyflie launch.py`. Use it for hardware too — just leave off
-`backend:=sim`.
+`config/launch.sh` sources ROS and the workspace itself, then forwards every
+argument to `ros2 launch crazyflie launch.py` along with the drone config in
+`config/`. Use it for hardware too — just leave off `backend:=sim`. See the
+README's *Drone config* section for setting it up on another machine.
 
 The long form, if you would rather not use the wrapper:
 
@@ -35,11 +36,11 @@ The long form, if you would rather not use the wrapper:
 source /opt/ros/humble/setup.bash
 source ~/crazyswarm2_ws/install/setup.bash
 ros2 launch crazyflie launch.py backend:=sim rviz:=True \
-    crazyflies_yaml_file:=$HOME/crazyflie-lab-config/crazyflies.yaml
+    crazyflies_yaml_file:=$PWD/config/crazyflies.yaml
 ```
 
-> **`crazyflies_yaml_file` is not optional.** The lab's drone config lives
-> outside the workspace now (see below). Without that argument you get
+> **`crazyflies_yaml_file` is not optional.** The drone config lives in this
+> repository's `config/`, not in the workspace. Without that argument you get
 > upstream's default `crazyflies.yaml`, which enables a single drone called
 > `cf231`, and the show aborts with `needs exactly 5 drones -- 1 were found`.
 > That is a clean refusal before anything arms, not a crash — but it will waste
@@ -49,8 +50,8 @@ ros2 launch crazyflie launch.py backend:=sim rviz:=True \
 
 | What | Where | Note |
 | --- | --- | --- |
-| Lab drone config | `~/crazyflie-lab-config/crazyflies.yaml` | Deliberately outside the repo, so upstream pulls never conflict with it |
-| Launch wrapper | `~/crazyflie-lab-config/launch.sh` | Passes the config, fails loudly if it is missing |
+| Drone config | `config/crazyflies.yaml`, `config/crazyflies_sut.yaml` | In this repository, outside the Crazyswarm2 workspace, so upstream pulls never conflict with it |
+| Launch wrapper | `config/launch.sh` | Passes the config, fails loudly if it or ROS/the workspace is missing |
 | Patched workspace | `~/crazyswarm2_ws` | Branch `lab`, local only — no upstream set, so `git push` refuses it |
 | Backup of old local changes | `~/crazyswarm2_local_backup_20260921_003034/` | Includes the abandoned `cmd_attitude` work, removed 2026-09-21 |
 | Clean clone for upstream PRs | `~/crazyswarm2-pr` | Disposable once the PRs are resolved |

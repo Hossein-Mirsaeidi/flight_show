@@ -20,12 +20,12 @@ does not care about the geometry.
   Nothing checks that for you.
 
 RUNNING IT (real drones)
-  1. ~/crazyflie-lab-config/launch.sh         (crazyflie_server + Lighthouse/mocap)
+  1. config/launch.sh                         (crazyflie_server + Lighthouse/mocap)
   2. source ~/crazyswarm2_ws/install/setup.bash
   3. python3 flight_show_spin.py
 
 RUNNING IT (simulation -- no hardware, no radio)
-    [term 1]$ ~/crazyflie-lab-config/launch.sh backend:=sim rviz:=True
+    [term 1]$ config/launch.sh backend:=sim rviz:=True
     [term 2]$ python3 flight_show_spin.py --ros-args -p use_sim_time:=True
 
   use_sim_time is not optional: it is how the script knows to read positions
