@@ -6,3 +6,10 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# Run output (flight logs, run_info.json) from every show, including SUT_waypoints/
+results/
+
+# cflib log/param TOC dumps
+log[0-9]*.csv
+params[0-9]*.csv

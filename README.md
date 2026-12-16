@@ -49,11 +49,19 @@ logging as the real thing.
 
 ```bash
 # terminal 1
-ros2 launch crazyflie launch.py backend:=sim rviz:=True
+~/crazyflie-lab-config/launch.sh backend:=sim rviz:=True
 
 # terminal 2
+source ~/crazyswarm2_ws/install/setup.bash
 python3 flight_show_crazyswarm.py --ros-args -p use_sim_time:=True
 ```
+
+The launch wrapper passes this lab's `crazyflies.yaml`, which lives outside the
+Crazyswarm2 workspace so that upstream pulls never conflict with it. A bare
+`ros2 launch crazyflie launch.py backend:=sim` loads upstream's default config
+instead — one drone called `cf231` — and the show refuses to start. See
+[`SIMULATION.md`](SIMULATION.md), which also covers why this workspace
+simulates at real time rather than the stock ~0.07x.
 
 `use_sim_time` is **not optional**. `crazyflie_sim` runs its own `/clock`, so
 without it the script's clock and the pose timestamps are decades apart and the
@@ -101,7 +109,7 @@ All of it is at the top of the file. The values that matter most:
 | `ROTATE_REVOLUTIONS` | 2.0 | Turns during that time (~0.21 m/s at the ring) |
 | `MIN_SEPARATION` | 0.45 m | Planned paths closer than this refuse to fly |
 | `SEPARATION_ABORT` | 0.30 m | Drones actually this close trigger a landing |
-| `START_TOLERANCE` | 0.35 m | Abort if a drone is this far from the nearest yaml position |
+| `START_TOLERANCE` | 0.35 m | Warn if a drone is this far from the nearest yaml position |
 | `POSE_TIMEOUT` | 1.0 s | Land everyone if a pose stops arriving |
 
 ## Safety
@@ -116,12 +124,15 @@ The script refuses to take off if the plan is unsafe. Before anything arms, it:
 - samples every leg of the plan for the tightest pass between any two drones,
   against `MIN_SEPARATION`
 - matches each drone to the `initial_position` in `crazyflies.yaml` it is
-  nearest to and checks that offset against `START_TOLERANCE` — a mismatch means
-  a moved drone, a stale yaml, or bad tracking. The drones do **not** have to be
-  laid out in yaml order: put any drone on any pad and the script works out
-  which pad it is on, printing the pairing. (If your mocap identifies drones by
-  their initial position, the *server* still cares about the order even though
-  this script does not.)
+  nearest to and reports that offset against `START_TOLERANCE`. This is a
+  printed warning, **not** an abort: the show is built from the measured
+  positions, so the drones are assigned automatically wherever they are
+  standing and a large offset only means a moved drone or a stale yaml. The
+  drones do **not** have to be laid out in yaml order either: put any drone on
+  any pad and the script works out which pad it is on, printing the pairing.
+  (If your mocap identifies drones by their initial position, the *server*
+  still cares about the order even though this script does not.) Read that
+  pairing at the checklist prompt — it is where you catch bad tracking.
 
 In flight, a 20 Hz watchdog lands everyone if a drone leaves the cage, if two
 drones come within `SEPARATION_ABORT`, or if a pose goes stale. Ctrl-C lands

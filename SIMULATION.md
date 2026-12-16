@@ -13,11 +13,16 @@ the workspace, not in the scripts.
 
 ```bash
 # terminal 1
-~/crazyflie-lab-config/launch.sh backend:=sim
+~/crazyflie-lab-config/launch.sh #backend:=sim
 
 # terminal 2
 source ~/crazyswarm2_ws/install/setup.bash
-python3 flight_show_rectangle.py --ros-args -p use_sim_time:=True
+python flight_show_two_orbit.py
+python flight_show_rectangle.py
+python flight_show_spin.py  # can be run using any number of drones, check N_DRONES in the script
+python flight_show_crazyswarm.py # risky
+
+#  --ros-args -p use_sim_time:=True
 ```
 
 `launch.sh` sources ROS and the workspace itself, then forwards every argument

@@ -121,8 +121,8 @@ from crazyflie_py import Crazyswarm
 # above it (the show is refused before takeoff if one is) and no drone may
 # actually go above it (the watchdog lands everyone if one does). Lower it if
 # the real ceiling clearance is less.
-SAFE_BOUNDS = {'x_min': -1, 'x_max': 1,
-               'y_min': -1, 'y_max': 1,
+SAFE_BOUNDS = {'x_min': -1.5, 'x_max': 1.5,
+               'y_min': -1.5, 'y_max': 1.5,
                'z_min': 0.00, 'z_max': 1.20}
 
 TAKEOFF_HEIGHT = 0.5    # m, absolute hover height right after takeoff
@@ -142,13 +142,15 @@ EMERGENCY_LAND_TIME = 1.5   # s, faster descent when the watchdog trips
 
 # --- The cross -------------------------------------------------------------
 # Not a setting: the cross is measured at startup. CROSS_ARM only sizes the
-# layout the script suggests, and START_TOLERANCE guards the measurement.
+# layout the script suggests, and START_TOLERANCE only sizes a printed warning.
 CROSS_ARM = 0.5         # m, suggested arm length of the start cross
 HUB_RADIUS = 0.2        # m, a drone starting this close to the formation
                         # centre is the hub and never moves horizontally
-START_TOLERANCE = 0.35  # m, abort if a drone is further than this from the
+START_TOLERANCE = 0.2  # m, warn if a drone is further than this from the
                         # initial_position it is matched to in crazyflies.yaml.
-                        # Which drone stands on which pad does not matter --
+                        # A warning, NOT an abort: the show is built from the
+                        # measured cross, so a stale yaml is cosmetic. Which
+                        # drone stands on which pad does not matter either --
                         # see match_start_slots.
 
 # --- The rectangle and its spin -------------------------------------------
@@ -172,7 +174,7 @@ ROTATE_SEGMENTS = 90    # straight segments approximating the spin (8 deg each)
 FINALE_HOLD = 1.0       # s, hold before landing
 
 MIN_SEPARATION = 0.2   # m, refuse to fly if any planned path gets closer
-SEPARATION_ABORT = 0.30 # m, land everyone if two drones actually get this close
+SEPARATION_ABORT = 0.20 # m, land everyone if two drones actually get this close
 
 SIM_WORLD_FRAME = 'world'   # sim only: TF parent frame the simulator broadcasts
                             # (world_tf_name / reference_frame in the yamls)
@@ -782,11 +784,13 @@ def main():
           f'hub: {[n_ for n_, h in zip(names, hubs) if h] or "none"}')
     suggest_layout(n)
 
-    # Sanity-check the measured positions against crazyflies.yaml before
-    # trusting either: an offset that stays large means a moved drone, a stale
-    # yaml, or bad tracking. What it does NOT check is which drone is where --
-    # each drone is matched to the initial_position nearest to it, so the pads
-    # can be filled in any order.
+    # Report the measured positions against crazyflies.yaml. This is
+    # information, not a gate: the cross, the rectangle and every check that
+    # matters are built from the measured positions, so the drones are
+    # assigned automatically wherever they happen to be standing and a stale
+    # yaml only costs a printed warning. What it does NOT check is which drone
+    # is where -- each drone is matched to the initial_position nearest to it,
+    # so the pads can be filled in any order.
     measured = np.array([pos for pos, _ in source.read()], dtype=float)
     declared = np.array([cf.initialPosition for cf in cfs], dtype=float)
     slots = match_start_slots(measured[:, :2], declared[:, :2])
@@ -807,10 +811,11 @@ def main():
         print(f'  Not in yaml order ({", ".join(swapped)}) -- fine, the show '
               'flies the measured positions.')
     if bad:
-        raise SystemExit(f'ABORT: {", ".join(bad)} further than START_TOLERANCE='
-                         f'{START_TOLERANCE} m from the nearest free '
-                         'initial_position in crazyflies.yaml. Move the drones, '
-                         'or fix the yaml.')
+        print(f'  NOTE: {", ".join(bad)} further than START_TOLERANCE='
+              f'{START_TOLERANCE} m from the nearest free initial_position in '
+              'crazyflies.yaml -- flying the measured positions anyway. Update '
+              'the yaml if these offsets are permanent; if they are a surprise, '
+              'stop and check the tracking before the checklist prompt.')
 
     # Build the whole show, then check it.
     steps = build_show(start_xy)

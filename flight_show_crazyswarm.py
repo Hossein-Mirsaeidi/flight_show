@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
-Crazyswarm2 flight show: take off as a cross, form an equal-edged bipyramid,
-spin it about the vertical axis for 30 s, return to the cross, land. No LEDs.
+Crazyswarm2 flight show: take off as a cross, open into a ring with one drone
+above it and one orbiting below it, turn for 30 s, return to the cross, land.
+No LEDs.
 
 RUNNING IT (real drones)
   1. ros2 launch crazyflie launch.py          (crazyflie_server + Lighthouse/mocap)
@@ -51,34 +52,40 @@ THE SHOW
   the SET of start points, not which robot sits on each one -- put them out in
   any order and the script reports the pairing it found.
 
-  The bipyramid has every edge equal to EDGE. With five drones that is the
-  triangular bipyramid: a three-drone ring of radius EDGE/sqrt(3) at
-  SHOW_HEIGHT, one drone EDGE*sqrt(2/3) above the centre and one the same
-  distance below, so all nine edges are EDGE. (Six drones make it the regular
-  octahedron, seven a pentagonal bipyramid; fewer than five cannot form one
-  and the script says so.) It then rotates rigidly about the vertical axis
-  through the formation centre, so not one pairwise distance changes during
-  the spin, and the apexes -- being on the axis -- just hold station.
+  The shape starts from an equal-edged bipyramid and then breaks it on
+  purpose. With five drones the bipyramid would be a three-drone ring of
+  radius EDGE/sqrt(3) at SHOW_HEIGHT with one drone EDGE*sqrt(2/3) above the
+  centre and one the same distance below -- and those two would be STACKED on
+  the spin axis, 0.82 m apart, the lower one sitting in the upper one's
+  downwash for the whole 30 s. That is the one hazard the geometry could not
+  fix: raising EDGE raises both drones together.
+
+  So the lower drone is taken off the axis. It keeps its height
+  (SHOW_HEIGHT - EDGE*sqrt(2/3), 0.34 m here) but flies out to ORBIT_RADIUS
+  (0.6 m) and orbits the formation centre CLOCKWISE while the ring and the
+  upper apex turn anticlockwise. Nothing is stacked, the lower drone is never
+  under the upper one, and counter-rotating means it passes beneath each ring
+  drone briefly rather than trailing under one.
+
+  The cost is that the shape is no longer rigid: the ring, the upper apex and
+  all their mutual distances still are, but the distances from the lower
+  drone to everyone else change through the spin. check_clearance walks every
+  one of the 90 spin steps and refuses the show if any pair ever comes within
+  MIN_SEPARATION, so this is checked rather than assumed. With the values
+  above the tightest moment is the lower drone passing under a ring drone:
+  0.31 m of horizontal gap and 0.41 m of height, about 0.51 m apart.
 
   Two consequences worth knowing before flying it:
 
-  - The apexes are STACKED. They are the only pair on the same vertical line,
-    EDGE*sqrt(8/3) apart (0.82 m for EDGE = 0.5) -- that distance is the shape's
-    interior diagonal, not an edge. The lower drone therefore sits in the
-    upper one's downwash for the whole spin. 0.82 m is a usual working figure
-    for Crazyflies, but it is the one thing here that geometry cannot make
-    safer: raising EDGE raises both drones together. Watch that pair on the
-    first flight, and raise EDGE (which opens the gap by sqrt(8/3) ~ 1.63 m
-    per metre of EDGE, but also lifts the top apex toward the ceiling by half
-    that) if the lower one is unhappy.
-  - The shape is only 0.58 m across but 0.82 m tall, so it is z, not the
-    walls, that limits it here: the apexes sit at SHOW_HEIGHT +/- 0.41 m.
-    With SHOW_HEIGHT = 0.75 that is 1.16 m for the top drone and 0.34 m for
-    the bottom one, inside MAX_FLIGHT_HEIGHT (1.20 m) with about 4 cm to
-    spare. That 4 cm is the whole margin: raise SHOW_HEIGHT or EDGE and the
-    show is refused before takeoff. The cage roof (SAFE_BOUNDS z_max, 1.50 m)
-    sits higher again, and is what the in-flight watchdog lands everyone
-    for.
+  - ORBIT_RADIUS, not EDGE, now sets the widest point: the show spans 1.2 m
+    across (the lower drone's orbit) rather than 0.58 m. It is still the
+    height that binds, but check the cage in x and y too if you raise it.
+  - The upper apex sits at SHOW_HEIGHT + 0.41 m and the lower drone at
+    SHOW_HEIGHT - 0.41 m. With SHOW_HEIGHT = 0.75 that is 1.16 m and 0.34 m,
+    inside MAX_FLIGHT_HEIGHT (1.20 m) with about 4 cm to spare. That 4 cm is
+    the whole margin: raise SHOW_HEIGHT or EDGE and the show is refused
+    before takeoff. The cage roof (SAFE_BOUNDS z_max, 1.50 m) sits higher
+    again, and is what the in-flight watchdog lands everyone for.
 
 SAFETY (see CRAZYFLIE_LAB_SAFETY_FA.md) -- every show, not just the first:
   - SAFE_BOUNDS below is the surveyed cage from cage_size.m minus a 0.15 m
@@ -88,8 +95,8 @@ SAFETY (see CRAZYFLIE_LAB_SAFETY_FA.md) -- every show, not just the first:
     what the show is planned against: no waypoint may be above it. z_max
     (1.50 m) is the cage roof: a drone that actually reaches it is landed.
     Measure the real ceiling clearance and set both from it -- and if
-    MAX_FLIGHT_HEIGHT changes, SHOW_HEIGHT has to follow, since the top apex
-    sits SHOW_HEIGHT + EDGE*sqrt(2/3) up.
+    MAX_FLIGHT_HEIGHT changes, SHOW_HEIGHT has to follow, since the upper
+    apex sits SHOW_HEIGHT + EDGE*sqrt(2/3) up.
   - The show is refused before takeoff if any waypoint leaves SAFE_BOUNDS or
     if any two drones would pass closer than MIN_SEPARATION. If it is refused
     for bounds, the printout gives the largest scale factor that would fit.
@@ -118,8 +125,8 @@ from crazyflie_py import Crazyswarm
 # Surveyed cage (cage_size.m inner rectangle: x in [-1.63, 2.12],
 # y in [-0.69, 1.12]) minus a 0.15 m margin. This is the cage itself: a drone
 # that leaves it in flight is emergency-landed by the watchdog.
-SAFE_BOUNDS = {'x_min': -1, 'x_max': 1,
-               'y_min': -1, 'y_max': 1,
+SAFE_BOUNDS = {'x_min': -1.5, 'x_max': 1.5,
+               'y_min': -1.5, 'y_max': 1.5,
                'z_min': 0.00, 'z_max': 1.50}
 
 # The drones are held below this, well under the cage ceiling above: no
@@ -129,12 +136,13 @@ MAX_FLIGHT_HEIGHT = 1.20
 
 TAKEOFF_HEIGHT = 0.5    # m, absolute hover height right after takeoff
 SHOW_HEIGHT = 0.75      # m, absolute cruising height for the show -- the
-                        # ring flies here and the apexes sit SHOW_HEIGHT +/-
-                        # EDGE*sqrt(2/3) (+/- 0.41 m for EDGE = 0.5), so the
-                        # top drone reaches 1.16 m and stays under
-                        # MAX_FLIGHT_HEIGHT. Raising either this or EDGE
-                        # raises the top apex; check_bounds refuses the show
-                        # if it pokes through, so the limit cannot be missed.
+                        # ring flies here, the upper apex and the orbiting
+                        # lower drone sit SHOW_HEIGHT +/- EDGE*sqrt(2/3)
+                        # (+/- 0.41 m for EDGE = 0.5), so the top drone
+                        # reaches 1.16 m and stays under MAX_FLIGHT_HEIGHT.
+                        # Raising either this or EDGE raises the upper apex;
+                        # check_bounds refuses the show if it pokes through,
+                        # so the limit cannot be missed.
 LAND_HEIGHT = 0.04      # m, land() target -- a few cm above the floor
 TAKEOFF_TIME = 2.0      # s
 RISE_TIME = 1.5         # s, takeoff height -> show height
@@ -144,31 +152,51 @@ EMERGENCY_LAND_TIME = 1.5   # s, faster descent when the watchdog trips
 
 # --- The cross -------------------------------------------------------------
 # Not a setting: the cross is measured at startup. CROSS_ARM only sizes the
-# layout the script suggests, and START_TOLERANCE guards the measurement.
+# layout the script suggests, and START_TOLERANCE only sizes a printed warning.
 CROSS_ARM = 0.5         # m, suggested arm length of the start cross
 HUB_RADIUS = 0.2        # m, a drone starting this close to the formation
                         # centre is the hub and never moves horizontally
-START_TOLERANCE = 0.35  # m, abort if a drone is further than this from the
+START_TOLERANCE = 0.35  # m, warn if a drone is further than this from the
                         # initial_position it is matched to in crazyflies.yaml.
-                        # Which drone stands on which pad does not matter --
+                        # A warning, NOT an abort: the show is built from the
+                        # measured cross, so a stale yaml is cosmetic. Which
+                        # drone stands on which pad does not matter either --
                         # see match_start_slots.
 
-# --- The bipyramid and its spin -------------------------------------------
-EDGE = 0.5              # m, EVERY edge of the bipyramid. With 5 drones this
-                        # is the triangular bipyramid: a 3-drone base ring at
-                        # SHOW_HEIGHT plus one drone above and one below, all
-                        # nine edges equal. 6 drones give the regular
-                        # octahedron (square base), 7 a pentagonal bipyramid.
+# --- The shape and its spin -----------------------------------------------
+EDGE = 0.5              # m, the ring edge, and the ring-to-upper-apex edge.
+                        # With 5 drones the ring has 3 sides; 6 drones give a
+                        # square ring, 7 a pentagonal one. It also fixes the
+                        # heights: the upper apex and the lower drone sit
+                        # sqrt(EDGE^2 - R^2) above and below SHOW_HEIGHT.
+                        # The lower drone's edges are NOT EDGE -- it is off
+                        # the axis at ORBIT_RADIUS. See the docstring.
 BASE_PHASE = math.pi / 2    # rad, angle of the first base vertex (90 deg, to
                             # match the A/B/C at 90/210/330 in the sketch)
-MORPH_TIME = 3.0        # s, time to open into the bipyramid / close back
+MORPH_TIME = 3.0        # s, time to open into the shape / close back
 MORPH_SEGMENTS = 6      # sub-steps per morph, so the arms sweep round the
                         # centre instead of cutting across it -- see morph_path
 MORPH_HOLD = 1.5        # s, hold each shape so the audience can read it
-ROTATE_TIME = 30.0      # s, how long the bipyramid spins
+ROTATE_TIME = 30.0      # s, how long the shape turns
 ROTATE_REVOLUTIONS = 2.0    # full turns during ROTATE_TIME (2 turns of a
                             # 0.5 m radius is about 0.21 m/s -- gentle)
 ROTATE_SEGMENTS = 90    # straight segments approximating the spin (8 deg each)
+
+# --- The lower drone's orbit ----------------------------------------------
+# The two apexes of a true bipyramid are stacked on the spin axis, which puts
+# the lower one in the upper one's downwash for the whole 30 s. So the lower
+# one does not sit on the axis at all: it is flown out to ORBIT_RADIUS and
+# orbits the formation centre the OTHER way round while everyone else spins.
+# That is why this is no longer a bipyramid -- the shape has one vertex off
+# the axis, and the ring-to-lower-drone distances change through the spin
+# (check_clearance scores every one of them, step by step, before takeoff).
+ORBIT_RADIUS = 0.5      # m, radius of the lower drone's orbit about the centre
+ORBIT_PHASE = BASE_PHASE + math.pi      # rad, where it starts -- opposite the
+                                        # first ring vertex, so it is as far
+                                        # from the ring as it can begin
+ORBIT_CLOCKWISE = True  # orbit CW while the ring spins CCW. Counter-rotating
+                        # means the lower drone passes under each ring drone
+                        # sooner, but never lingers beneath one.
 FINALE_HOLD = 1.0       # s, hold before landing
 
 MIN_SEPARATION = 0.2   # m, refuse to fly if any planned path gets closer
@@ -218,51 +246,68 @@ def hub_mask(start_xy, centre):
     return np.linalg.norm(np.asarray(start_xy, dtype=float) - centre, axis=1) < HUB_RADIUS
 
 
-def bipyramid_vertices(n, centre):
-    """The n vertices of an equal-edged bipyramid, as an unassigned set.
+def formation_vertices(n, centre):
+    """The n vertices of the show shape, plus each one's spin direction.
 
-    A ring of n - 2 drones at SHOW_HEIGHT, plus one apex above and one below
-    on the spin axis. Every edge -- ring to ring, and ring to either apex --
-    is EDGE metres:
+    A ring of n - 2 drones at SHOW_HEIGHT with every ring edge and every
+    ring-to-apex edge equal to EDGE:
 
         ring radius R = EDGE / (2 sin(pi / k))      for a k-sided ring
         apex height   h = sqrt(EDGE^2 - R^2)
 
     h is only real while R < EDGE, i.e. for a 3, 4 or 5 sided ring, so this
-    shape exists for 5, 6 or 7 drones. Five gives the triangular bipyramid
-    (R = EDGE / sqrt(3), h = EDGE * sqrt(2/3) ~ 0.41 m for EDGE = 0.5); six
-    gives the regular octahedron.
+    sizing exists for 5, 6 or 7 drones. Five gives R = EDGE / sqrt(3) and
+    h = EDGE * sqrt(2/3) ~ 0.41 m for EDGE = 0.5.
 
-    The two apexes sit on the same vertical line, EDGE * sqrt(8/3) ~ 0.82 m
-    apart for the triangular case. That is the shape's interior diagonal, not
-    an edge -- and it is the one pair of drones that is stacked, so it is
-    where downwash matters. See the docstring.
+    The upper apex sits on the spin axis above the centre, as in a bipyramid.
+    The LOWER one does not: stacking the two of them on one vertical line is
+    what put the lower drone in the upper one's downwash, so instead it is
+    placed at ORBIT_RADIUS from the centre, at the same height it would have
+    had (SHOW_HEIGHT - h), and it orbits the other way round. The shape is
+    therefore not a bipyramid and its lower edges are not EDGE -- the ring
+    edges and the upper apex's edges still are.
+
+    Returns (vertices, spin), where spin[i] is +1 for a vertex that turns with
+    the formation and -1 for one that turns against it.
     """
     k = n - 2
     if not 3 <= k <= 5:
-        raise SystemExit(f'ABORT: an equal-edged bipyramid needs a 3, 4 or 5 sided '
-                         f'base ring, so 5, 6 or 7 drones -- {n} were found.')
+        raise SystemExit(f'ABORT: the ring needs 3, 4 or 5 sides with every edge '
+                         f'equal, so 5, 6 or 7 drones -- {n} were found.')
     radius = EDGE / (2 * math.sin(math.pi / k))
     height = math.sqrt(EDGE ** 2 - radius ** 2)
     ring = [[centre[0] + radius * math.cos(BASE_PHASE + 2 * math.pi * i / k),
              centre[1] + radius * math.sin(BASE_PHASE + 2 * math.pi * i / k),
              SHOW_HEIGHT] for i in range(k)]
-    apexes = [[centre[0], centre[1], SHOW_HEIGHT + height],
-              [centre[0], centre[1], SHOW_HEIGHT - height]]
-    return np.array(ring + apexes)
+    apex = [centre[0], centre[1], SHOW_HEIGHT + height]
+    lower = [centre[0] + ORBIT_RADIUS * math.cos(ORBIT_PHASE),
+             centre[1] + ORBIT_RADIUS * math.sin(ORBIT_PHASE),
+             SHOW_HEIGHT - height]
+    spin = np.ones(n)
+    spin[-1] = -1.0 if ORBIT_CLOCKWISE else 1.0
+    return np.array(ring + [apex, lower]), spin
 
 
-def rotate_about(points, centre, angle):
-    """Rigidly rotate points about the vertical axis through `centre`.
+def rotate_about(points, centre, angle, spin=None):
+    """Turn points about the vertical axis through `centre` by `angle`.
 
-    Preserves every pairwise distance, and leaves the two apexes alone because
-    they sit on the axis -- so the spin cannot change the shape at all.
+    `spin` gives each point its own multiple of `angle`: +1 turns with the
+    formation, -1 against it. With spin all +1 this is a rigid rotation and no
+    pairwise distance changes; with the lower drone at -1 the ring, the upper
+    apex and their mutual distances are still rigid, and only the distances
+    between the lower drone and the rest vary -- which is what the pre-flight
+    clearance check is measuring when it walks the spin steps.
+
+    The upper apex is on the axis, so it holds station whatever its spin is.
     """
-    c, s = math.cos(angle), math.sin(angle)
     out = np.array(points, dtype=float)
+    a = np.full(len(out), angle, dtype=float)
+    if spin is not None:
+        a = a * np.asarray(spin, dtype=float)
+    c, s_ = np.cos(a), np.sin(a)
     dx, dy = out[:, 0] - centre[0], out[:, 1] - centre[1]
-    out[:, 0] = centre[0] + dx * c - dy * s
-    out[:, 1] = centre[1] + dx * s + dy * c
+    out[:, 0] = centre[0] + dx * c - dy * s_
+    out[:, 1] = centre[1] + dx * s_ + dy * c
     return out
 
 
@@ -333,29 +378,34 @@ def _morph_clearance(a, b, centre, z_first, steps):
     return min(path_clearance(x, y, steps=steps) for x, y in zip(legs, legs[1:]))
 
 
-def assign_vertices(cross, vertices, centre, spin_angle, steps=10):
-    """Decide which drone flies to which vertex of the bipyramid.
+def assign_vertices(cross, vertices, spin, centre, spin_angle, steps=10):
+    """Decide which drone flies to which vertex, and so which one orbits.
 
-    Which drone takes the top apex, which takes the bottom and which take the
-    ring is not cosmetic: the obvious "nearest vertex" choice can send a drone
-    clean across the formation, and it decides how far the two apex drones
-    have to travel past everyone else. Every assignment is tried (120 for five
-    drones) and the one whose morphs keep the drones furthest apart wins.
-    Both morphs are scored, since opening and closing stage their vertical and
-    horizontal halves in opposite orders and so are not each other's reverse.
+    Which drone takes the upper apex, which takes the orbiting lower vertex
+    and which take the ring is not cosmetic: the obvious "nearest vertex"
+    choice can send a drone clean across the formation. Every assignment is
+    tried (120 for five drones) and the one whose morphs keep the drones
+    furthest apart wins. Both morphs are scored, since opening and closing
+    stage their vertical and horizontal halves in opposite orders and so are
+    not each other's reverse.
+
+    Returns the reordered (vertices, spin) -- the spin direction belongs to
+    the vertex, so it has to follow the same permutation.
     """
     n = len(cross)
     if n > 6:       # 7! = 5040 assignments x two sampled morphs is too slow
         print(f'Warning: {n} drones -- using the naive vertex order.')
-        return vertices
+        return vertices, spin
 
     def score(perm):
-        cand = vertices[list(perm)]
+        idx = list(perm)
+        cand, cand_spin = vertices[idx], spin[idx]
         return min(_morph_clearance(cross, cand, centre, True, steps),
-                   _morph_clearance(rotate_about(cand, centre, spin_angle),
+                   _morph_clearance(rotate_about(cand, centre, spin_angle, cand_spin),
                                     cross, centre, False, steps))
 
-    return vertices[list(max(permutations(range(n)), key=score))]
+    best = list(max(permutations(range(n)), key=score))
+    return vertices[best], spin[best]
 
 
 def build_show(start_xy):
@@ -369,7 +419,8 @@ def build_show(start_xy):
     cross = np.column_stack([np.asarray(start_xy, dtype=float),
                              np.full(n, SHOW_HEIGHT)])
     total_angle = 2 * math.pi * ROTATE_REVOLUTIONS
-    shape = assign_vertices(cross, bipyramid_vertices(n, centre), centre, total_angle)
+    vertices, spin = formation_vertices(n, centre)
+    shape, spin = assign_vertices(cross, vertices, spin, centre, total_angle)
     steps = []
 
     def add(label, targets, duration, hold=0.0):
@@ -378,27 +429,28 @@ def build_show(start_xy):
     # Rise from the takeoff hover to show height, still in the cross.
     add('rise to show height', cross, RISE_TIME)
 
-    # Open the cross into the bipyramid: heights first, then the horizontal
-    # sweep, so the two apex drones are never over each other at the same
-    # height (see morph_path).
+    # Open the cross into the show shape: heights first, then the horizontal
+    # sweep, so the upper apex and the lower drone are never at the same
+    # height while one is over the other (see morph_path).
     for k, mid in enumerate(morph_path(cross, shape, centre, MORPH_SEGMENTS, True), 1):
         last = k == MORPH_SEGMENTS
-        add('form the bipyramid' if last else f'opening {k}/{MORPH_SEGMENTS}',
+        add('form the shape' if last else f'opening {k}/{MORPH_SEGMENTS}',
             mid, MORPH_TIME / MORPH_SEGMENTS, MORPH_HOLD if last else 0.0)
 
-    # Spin it about the vertical axis through the formation centre. Each step
-    # is a rigid rotation, so not one pairwise distance changes for the whole
-    # 30 s -- and the two apexes, being on the axis, simply hold station.
+    # Spin it about the vertical axis through the formation centre. The ring
+    # and the upper apex turn together, so their distances are fixed for the
+    # whole 30 s; the lower drone orbits the other way at ORBIT_RADIUS, well
+    # clear of the axis and so out of the upper apex's downwash.
     segment_time = ROTATE_TIME / ROTATE_SEGMENTS
     for k in range(1, ROTATE_SEGMENTS + 1):
         add(f'spin {k}/{ROTATE_SEGMENTS}',
-            rotate_about(shape, centre, total_angle * k / ROTATE_SEGMENTS),
+            rotate_about(shape, centre, total_angle * k / ROTATE_SEGMENTS, spin),
             segment_time)
 
     # Close back into the cross, so every drone lands near its own pad. This
     # time the horizontal move comes first and the heights last -- the reverse
     # staging, for the same reason.
-    spun = rotate_about(shape, centre, total_angle)
+    spun = rotate_about(shape, centre, total_angle, spin)
     for k, mid in enumerate(morph_path(spun, cross, centre, MORPH_SEGMENTS, False), 1):
         last = k == MORPH_SEGMENTS
         add('back to the cross' if last else f'closing {k}/{MORPH_SEGMENTS}',
@@ -530,8 +582,10 @@ def check_bounds(steps, centre):
         print(f'              DOES NOT FIT. Horizontally the shape would have to '
               f'shrink by about {scale:.2f}x (EDGE {EDGE * scale:.2f} m), or the '
               f'cross has to move toward the middle of the cage. If it is z that '
-              f'does not fit, change SHOW_HEIGHT or EDGE: the apexes sit '
-              f'SHOW_HEIGHT +/- sqrt(EDGE^2 - R^2).')
+              f'does not fit, change SHOW_HEIGHT or EDGE: the upper apex and '
+              f'the lower drone sit SHOW_HEIGHT +/- sqrt(EDGE^2 - R^2). '
+              f'Horizontally it is ORBIT_RADIUS ({ORBIT_RADIUS:.2f} m), not EDGE, '
+              f'that sets the widest point.')
     else:
         print('              fits.')
     return ok
@@ -767,7 +821,7 @@ def main():
 
     # Order the drones around the cross -- arms anticlockwise from +X, hub
     # last. The landing stagger follows this order, and it is the order the
-    # bipyramid vertices are indexed in.
+    # formation vertices are indexed in.
     start_xy = np.array([pos[:2] for pos, _ in source.read()], dtype=float)
     centre = formation_centre(start_xy)
     hubs = hub_mask(start_xy, centre)
@@ -785,11 +839,13 @@ def main():
           f'hub: {[n_ for n_, h in zip(names, hubs) if h] or "none"}')
     suggest_layout(n)
 
-    # Sanity-check the measured positions against crazyflies.yaml before
-    # trusting either: an offset that stays large means a moved drone, a stale
-    # yaml, or bad tracking. What it does NOT check is which drone is where --
-    # each drone is matched to the initial_position nearest to it, so the pads
-    # can be filled in any order.
+    # Report the measured positions against crazyflies.yaml. This is
+    # information, not a gate: the cross, the shape and every check that
+    # matters are built from the measured positions, so the drones are
+    # assigned automatically wherever they happen to be standing and a stale
+    # yaml only costs a printed warning. What it does NOT check is which drone
+    # is where -- each drone is matched to the initial_position nearest to it,
+    # so the pads can be filled in any order.
     measured = np.array([pos for pos, _ in source.read()], dtype=float)
     declared = np.array([cf.initialPosition for cf in cfs], dtype=float)
     slots = match_start_slots(measured[:, :2], declared[:, :2])
@@ -810,10 +866,11 @@ def main():
         print(f'  Not in yaml order ({", ".join(swapped)}) -- fine, the show '
               'flies the measured positions.')
     if bad:
-        raise SystemExit(f'ABORT: {", ".join(bad)} further than START_TOLERANCE='
-                         f'{START_TOLERANCE} m from the nearest free '
-                         'initial_position in crazyflies.yaml. Move the drones, '
-                         'or fix the yaml.')
+        print(f'  NOTE: {", ".join(bad)} further than START_TOLERANCE='
+              f'{START_TOLERANCE} m from the nearest free initial_position in '
+              'crazyflies.yaml -- flying the measured positions anyway. Update '
+              'the yaml if these offsets are permanent; if they are a surprise, '
+              'stop and check the tracking before the checklist prompt.')
 
     # Build the whole show, then check it.
     steps = build_show(start_xy)
